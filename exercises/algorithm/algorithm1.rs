@@ -2,11 +2,8 @@
 	single linked list merge
 	This problem requires you to merge two ordered singly linked lists into one ordered singly linked list
 */
-// I AM NOT DONE
-
 use std::fmt::{self, Display, Formatter};
 use std::ptr::NonNull;
-use std::vec::*;
 
 #[derive(Debug)]
 struct Node<T> {
@@ -45,9 +42,8 @@ impl<T> LinkedList<T> {
     }
 
     pub fn add(&mut self, obj: T) {
-        let mut node = Box::new(Node::new(obj));
-        node.next = None;
-        let node_ptr = Some(unsafe { NonNull::new_unchecked(Box::into_raw(node)) });
+        let node = Box::new(Node::new(obj));
+        let node_ptr = Some(NonNull::from(Box::leak(node)));
         match self.end {
             None => self.start = node_ptr,
             Some(end_ptr) => unsafe { (*end_ptr.as_ptr()).next = node_ptr },
@@ -69,15 +65,50 @@ impl<T> LinkedList<T> {
             },
         }
     }
-	pub fn merge(list_a:LinkedList<T>,list_b:LinkedList<T>) -> Self
-	{
-		//TODO
-		Self {
-            length: 0,
-            start: None,
-            end: None,
+
+    pub fn merge(mut list_a: Self, mut list_b: Self) -> Self
+    where
+        T: Ord,
+    {
+        let mut merged = Self::new();
+        merged.length = list_a.length + list_b.length;
+        let mut tail = &mut merged.start;
+
+        while let (Some(a), Some(b)) = (list_a.start, list_b.start) {
+            // SAFETY: The two inputs own disjoint chains of live nodes.
+            let take_a = unsafe { a.as_ref().val <= b.as_ref().val };
+            let (source, mut head) = if take_a {
+                (&mut list_a, a)
+            } else {
+                (&mut list_b, b)
+            };
+            // SAFETY: We exclusively own the head. Detach it before linking it
+            // into the result so each node always belongs to a single chain.
+            let next = unsafe { &mut head.as_mut().next };
+            source.start = next.take();
+            *tail = Some(head);
+            tail = next;
         }
-	}
+
+        let rest = if list_a.start.is_some() {
+            &mut list_a
+        } else {
+            &mut list_b
+        };
+        *tail = rest.start.take();
+        merged.end = rest.end;
+        merged
+    }
+}
+
+impl<T> Drop for LinkedList<T> {
+    fn drop(&mut self) {
+        while let Some(ptr) = self.start {
+            // SAFETY: Each node came from Box::leak and is owned by this list alone.
+            let node = unsafe { Box::from_raw(ptr.as_ptr()) };
+            self.start = node.next;
+        }
+    }
 }
 
 impl<T> Display for LinkedList<T>

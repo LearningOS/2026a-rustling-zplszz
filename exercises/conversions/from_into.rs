@@ -40,10 +40,18 @@ impl Default for Person {
 // If while parsing the age, something goes wrong, then return the default of
 // Person Otherwise, then return an instantiated Person object with the results
 
-// I AM NOT DONE
-
 impl From<&str> for Person {
     fn from(s: &str) -> Person {
+        let Some((name, age)) = s.split_once(',') else {
+            return Self::default();
+        };
+        match age.parse() {
+            Ok(age) if !name.is_empty() => Self {
+                name: name.into(),
+                age,
+            },
+            _ => Self::default(),
+        }
     }
 }
 
